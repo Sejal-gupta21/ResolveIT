@@ -6,6 +6,18 @@ node_modules/
 .env
 .env.*
 !.env.example
+!.env.production.example
+!.env.test.example
+
+# Local credentials and provider metadata
+*.pem
+*.key
+*.p12
+*.pfx
+*.keystore
+credentials.json
+secrets.json
+.vercel/
 
 # Build files
 dist/
@@ -23,3 +35,7 @@ Thumbs.db
 
 # Test coverage
 coverage/
+
+# Browser test artifacts
+test-results/
+playwright-report/
