@@ -79,8 +79,9 @@ your local MongoDB instance.
    `resolveit-api`.
 2. Set **Root Directory** to `server`.
 3. Select the **Other** framework preset. Set the build command to
-   `npm run build`. Leave the output directory empty; this project is a
-   serverless API, not a static site.
+   `npm run build`. Set **Output Directory** to `public`. The backend includes
+   a small landing page there so Vercel's Other preset can complete its build;
+   API requests are still handled by the serverless function.
 4. Add these environment variables to the backend project, for the Production
    environment:
 
