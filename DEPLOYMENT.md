@@ -1,8 +1,8 @@
 # ResolveIT Deployment Guide
 
-This guide deploys the frontend to Vercel, the API to Render, and the database
-to MongoDB Atlas. The example values below are placeholders; never put real
-credentials in this file or in Git.
+This guide deploys the frontend and serverless API as separate Vercel projects,
+with MongoDB Atlas as the database. The example values below are placeholders;
+never put real credentials in this file or in Git.
 
 ## 1. Review and push the project to GitHub
 
@@ -43,14 +43,18 @@ and the branch printed by `git branch --show-current`.
 1. Create an Atlas project and cluster.
 2. In **Database Access**, create a database user with a unique, generated
    password. Grant it read/write access only to the `resolveit` database.
-3. In **Network Access**, add the outbound IP ranges shown in your Render
-   service's dashboard after creating that service (step 4). Do not use
-   `0.0.0.0/0` for a production database.
+3. Keep the connection string private. Vercel Hobby functions do not provide a
+   stable outbound IP address by default, so Atlas cannot restrict access to a
+   fixed Vercel IP. Before deployment, decide whether to pay for static
+   outbound IPs or accept the broader Atlas network rule described in
+   **Vercel-to-Atlas network access** below. Do not add `0.0.0.0/0` without
+   understanding that it permits connection attempts from any internet IP.
 4. In **Connect → Drivers**, copy the Node.js connection string. Replace its
    username and password with the Atlas database user's values and set the
    database path to `/resolveit`. URL-encode special characters in the
    username or password.
-5. Keep this URI for the Render `MONGODB_URI` setting. Do not commit it.
+5. Keep this URI for the backend Vercel project's `MONGODB_URI` setting. Do
+   not commit it.
 
 This is a new production database; it does not automatically include data from
 your local MongoDB instance.
@@ -62,57 +66,67 @@ your local MongoDB instance.
 3. Use the Vite framework preset, build command `npm run build`, and output
    directory `dist`. The `client/vercel.json` file provides the SPA route
    rewrite and response headers.
-4. Add the environment variable `VITE_API_URL`. For the first deployment, use
-   a temporary value such as
-   `https://replace-after-render-deploy.onrender.com/api`.
+4. For this initial deployment, set `VITE_API_URL` to a temporary value such
+   as `https://replace-after-backend-deploy.vercel.app/api`.
 5. Deploy and copy the resulting production Vercel URL, for example
-   `https://your-project.vercel.app`. The API will not work until the Render
-   service is deployed and the temporary API URL is replaced.
+   `https://your-project.vercel.app`. The API will not work until the backend
+   project is deployed and this value is replaced.
 
-## 4. Deploy the backend to Render
+## 4. Deploy the backend as a separate Vercel project
 
-1. In Render, create a **Blueprint** and connect the same GitHub repository.
-   Render will read the root-level `render.yaml`; confirm the service is named
-   `resolveit-api` and its root directory is `server`.
-2. Set the Blueprint's `CLIENT_ORIGIN` to the exact production Vercel URL from
-   step 3 (scheme included, no trailing slash).
-3. Set `MONGODB_URI` to the Atlas connection string from step 2.
-4. Keep `NODE_ENV=production` and `PORT=10000`. Render generates the
-   `JWT_SECRET` using the Blueprint; use a random secret of at least 32
-   characters if configuring the service manually instead.
-5. Create the service. In its dashboard, find the outbound IP addresses/ranges
-   and add them to the Atlas **Network Access** list from step 2. If the
-   service failed its first start before the Atlas allowlist was ready, restart
-   or redeploy it after adding the ranges.
-6. Copy the Render service's public HTTPS URL. Check
-   `https://<YOUR-RENDER-SERVICE>.onrender.com/api/health`; it should report a
-   healthy API and `database: "connected"`.
+1. In Vercel, choose **Add New → Project** and import the same GitHub
+   repository again. Give this project a distinct name, such as
+   `resolveit-api`.
+2. Set **Root Directory** to `server`.
+3. Select the **Other** framework preset. Set the build command to
+   `npm run build`. Leave the output directory empty; this project is a
+   serverless API, not a static site.
+4. Add these environment variables to the backend project, for the Production
+   environment:
 
-If configuring Render manually rather than using the Blueprint, use:
+   | Name | Value |
+   |---|---|
+   | `NODE_ENV` | `production` |
+   | `CLIENT_ORIGIN` | Exact frontend Vercel URL from step 3, with no trailing slash |
+   | `MONGODB_URI` | Atlas connection string; enter privately in Vercel |
+   | `JWT_SECRET` | A new random secret of at least 32 characters |
 
-- Root directory: `server`
-- Runtime: Node
-- Build command: `npm install && npm run build`
-- Start command: `npm start`
-- Health check path: `/api/health`
-- Required variables: `NODE_ENV=production`, `PORT=10000`,
-  `CLIENT_ORIGIN`, `MONGODB_URI`, `JWT_SECRET`
-- Optional email and push providers can be configured later; they are not
-  required to run the application.
+   Do not add the Atlas URI or JWT secret to the frontend Vercel project.
+5. Deploy and copy the backend project's public Vercel URL. Check
+   `https://<YOUR-BACKEND-PROJECT>.vercel.app/api/health`.
 
-## 5. Connect Vercel to Render
+The backend function reuses its MongoDB connection while a Vercel instance is
+warm. Serverless instances can start and stop independently; this is suitable
+for a small application but is not the same as a continuously running server.
 
-1. In Vercel, open the project **Settings → Environment Variables**.
-2. Replace `VITE_API_URL` with the exact Render URL followed by `/api`, for
-   example `https://resolveit-api.onrender.com/api`.
+### Vercel-to-Atlas network access
+
+Vercel Hobby functions do not have a stable outbound IP by default. To connect
+them to Atlas, choose one of these:
+
+- Use a Vercel plan/feature that provides static outbound IPs, then allowlist
+  only those IPs in Atlas.
+- Use an Atlas network access rule for `0.0.0.0/0`. This allows connection
+  attempts from any IP, so use a unique strong database password and a database
+  user restricted to read/write on `resolveit`. This is a security tradeoff,
+  not the recommended production configuration.
+
+If you do not want that broader network rule and do not have static Vercel
+egress, stop here and use a backend host that provides stable outbound IPs.
+
+## 5. Connect the frontend to the backend
+
+1. In the **frontend** Vercel project, open **Settings → Environment Variables**.
+2. Set `VITE_API_URL` to the backend URL followed by `/api`, for example
+   `https://resolveit-api.vercel.app/api`.
 3. Apply it to the **Production** environment and trigger a new production
    deployment.
-4. Ensure Render's `CLIENT_ORIGIN` still exactly matches the Vercel production
-   domain. If you add or change a custom domain, update `CLIENT_ORIGIN` and
-   redeploy the Render service.
+4. Confirm the backend's `CLIENT_ORIGIN` exactly matches the frontend's
+   production URL. Update it if you change the frontend domain, then redeploy
+   the backend.
 
-The current API CORS configuration accepts one frontend origin. Vercel preview
-domains are not automatically allowed.
+The API CORS configuration accepts one frontend origin. Vercel preview domains
+are not automatically allowed.
 
 ## 6. Create the first administrator
 
@@ -132,14 +146,15 @@ when `NODE_ENV=production`.
 
 ## 7. Smoke-test the deployment
 
-1. Open the Render `/api/health` URL and confirm `database` is `connected`.
+1. Open the backend Vercel `/api/health` URL and confirm `database` is
+   `connected`.
 2. Open the production Vercel URL and confirm the app loads.
 3. Register a customer, sign out, then sign in again.
 4. As the administrator, create a category and an agent account.
 5. Create a test ticket as the customer; confirm the agent can view and update
    it, and that comments and notifications work.
-6. Check browser developer tools and the Render service logs for failed API
-   requests or runtime errors.
+6. Check browser developer tools and the backend Vercel project's function logs
+   for failed API requests or runtime errors.
 
 ## Secrets and safety
 
@@ -151,4 +166,4 @@ when `NODE_ENV=production`.
   credentials.
 - Do not use local demo accounts or test credentials in production.
 - Resend and Web Push are optional. If enabled later, put their credentials
-  only in Render's environment settings.
+  only in the backend Vercel project's environment settings.
