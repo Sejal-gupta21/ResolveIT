@@ -14,6 +14,10 @@ export function createApp() {
   const allowedOrigin =
     process.env.CLIENT_ORIGIN ?? "http://localhost:5173";
 
+  if (process.env.VERCEL === "1") {
+    app.set("trust proxy", 1);
+  }
+
   app.disable("x-powered-by");
   app.use(helmet());
   const corsOptions: CorsOptions = {
